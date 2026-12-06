@@ -77,10 +77,10 @@ index f3c0d1006..b16f8966a 100644
  obj-$(CONFIG_CHARGER_LTC4162L)	+= ltc4162-l-charger.o
 diff --git a/drivers/power/supply/mot-charger.c b/drivers/power/supply/mot-charger.c
 new file mode 100644
-index 000000000..aed3796eb
+index 000000000..69978f3d8
 --- /dev/null
 +++ b/drivers/power/supply/mot-charger.c
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,297 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola MSM7x01 ("motus") charger control
@@ -140,6 +140,7 @@ index 000000000..aed3796eb
 +	struct power_supply *psy;
 +	struct oncrpc_client *rpc;
 +	struct mutex lock;		/* rpc + state */
++	struct delayed_work refresh;
 +	enum mot_chg_state state;
 +};
 +
@@ -172,14 +173,10 @@ index 000000000..aed3796eb
 +}
 +
 +/* call with ch->lock held */
-+static int mot_chg_apply(struct mot_charger *ch, enum mot_chg_state state)
++static int mot_chg_send_state(struct mot_charger *ch,
++			      enum mot_chg_state state)
 +{
 +	int ret = 0;
-+
-+	if (state == ch->state)
-+		return 0;
-+	if (mot_chg_connect(ch))
-+		return -ENODEV;
 +
 +	switch (state) {
 +	case MOT_CHG_USB:
@@ -200,6 +197,20 @@ index 000000000..aed3796eb
 +		ret = mot_chg_send(ch, CHG_USB_DISCONNECTED, 0, false);
 +		break;
 +	}
++	return ret;
++}
++
++/* call with ch->lock held */
++static int mot_chg_apply(struct mot_charger *ch, enum mot_chg_state state)
++{
++	int ret;
++
++	if (state == ch->state)
++		return 0;
++	if (mot_chg_connect(ch))
++		return -ENODEV;
++
++	ret = mot_chg_send_state(ch, state);
 +	if (ret)
 +		return ret;
 +
@@ -209,9 +220,32 @@ index 000000000..aed3796eb
 +		 "usb" : "off",
 +		 state == MOT_CHG_WALL ? CHG_WALL_MA :
 +		 state == MOT_CHG_USB ? CHG_PC_MA : 0);
++	if (state != MOT_CHG_NONE)
++		schedule_delayed_work(&ch->refresh, 30 * HZ);
++	else
++		cancel_delayed_work(&ch->refresh);
 +	if (ch->psy)
 +		power_supply_changed(ch->psy);
 +	return 0;
++}
++
++/*
++ * The modem can take a while to bring its charger state machine up; an
++ * early connect is accepted but does not charge.  Re-assert the current
++ * state every 30 s until the cable goes away - the calls are idempotent
++ * and this is what the vendor battery driver does with the modem's
++ * charge command too.
++ */
++static void mot_chg_refresh(struct work_struct *work)
++{
++	struct mot_charger *ch =
++		container_of(to_delayed_work(work), struct mot_charger, refresh);
++
++	mutex_lock(&ch->lock);
++	if (ch->state != MOT_CHG_NONE &&
++	    !mot_chg_send_state(ch, ch->state))
++		schedule_delayed_work(&ch->refresh, 30 * HZ);
++	mutex_unlock(&ch->lock);
 +}
 +
 +static int mot_chg_get_property(struct power_supply *psy,
@@ -299,6 +333,7 @@ index 000000000..aed3796eb
 +	platform_set_drvdata(pdev, ch);
 +	ch->dev = &pdev->dev;
 +	mutex_init(&ch->lock);
++	INIT_DELAYED_WORK(&ch->refresh, mot_chg_refresh);
 +	ch->state = MOT_CHG_NONE;
 +
 +	cfg.drv_data = ch;

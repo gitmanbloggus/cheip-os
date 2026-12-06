@@ -157,6 +157,9 @@ current while enumerating), otherwise none. The driver only talks to
 the modem when the state changes.
 
 Verified live: -198 mA -> **+293 mA**, `bq27505 status=Charging` on a
-PC port. A logical disconnect/reconnect without a real VBUS transition
-does not restart the modem's state machine; init only sends `none`
-when the cable is actually gone, so real plug events work.
+PC port. The modem is not ready for a cable announcement immediately
+after boot: a connect at 63 s is accepted but never charges, while the
+same connect at ~230 s works. Init therefore waits 240 s after boot
+before the first announcement, and the driver re-asserts the state
+every 30 s so a slightly-early connect is retried once the modem's
+battery state machine is up.
