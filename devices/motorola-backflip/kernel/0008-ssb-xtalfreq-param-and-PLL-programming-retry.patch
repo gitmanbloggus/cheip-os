@@ -1,5 +1,5 @@
 diff --git a/drivers/ssb/driver_chipcommon_pmu.c b/drivers/ssb/driver_chipcommon_pmu.c
-index c93141bf9..48a6e4e14 100644
+index c93141bf9..860ad429e 100644
 --- a/drivers/ssb/driver_chipcommon_pmu.c
 +++ b/drivers/ssb/driver_chipcommon_pmu.c
 @@ -226,6 +226,7 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
@@ -22,7 +22,7 @@ index c93141bf9..48a6e4e14 100644
 +	 * single probe is enough and b43 does not lose the chipaccess
 +	 * validation to a half-programmed clock.
 +	 */
-+	for (program_retry = 0; program_retry < 3; program_retry++) {
++	for (program_retry = 0; program_retry < 5; program_retry++) {
 +
  	/* First turn the PLL off. */
  	switch (bus->chip_id) {
@@ -37,9 +37,9 @@ index c93141bf9..48a6e4e14 100644
 +		     SSB_CHIPCO_PMU_CTL_XTALFREQ_SHIFT) == e->xf)
 +			break;
 +		dev_dbg(cc->dev->dev, "PLL programming did not stick, retry\n");
-+		udelay(1000);
++		msleep(1000);
 +	}
-+	if (program_retry == 3)
++	if (program_retry == 5)
 +		dev_warn(cc->dev->dev, "PLL programming failed after retries\n");
  }
  

@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..8527c88b1
+index 000000000..11b31efed
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,338 @@
+@@ -0,0 +1,335 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -61,6 +61,10 @@ index 000000000..8527c88b1
 +	 * mmc core's pre/post power-on order does exactly that).
 +	 * The host IRQ (gpio 19) is the SDIO card interrupt line.
 +	 */
++	keyboard-backlight {
++		compatible = "motorola,pm7500-keyboard-backlight";
++	};
++
 +	wifi_pwrseq: wifi-pwrseq {
 +		compatible = "mmc-pwrseq-simple";
 +		reset-gpios = <&gpio 89 GPIO_ACTIVE_LOW>;
@@ -228,13 +232,6 @@ index 000000000..8527c88b1
 +		reg = <0x1c>;
 +		interrupts-extended = <&gpio 58 IRQ_TYPE_EDGE_FALLING>;
 +		reset-gpios = <&gpio 57 GPIO_ACTIVE_LOW>;
-+	};
-+
-+	/* PM7500 PMIC keyboard backlight: managed by the modem's PMIC
-+	 * service (boost rail + LED_KEYPAD intensity), see the stock
-+	 * pm7540-kpd driver that actually probed on this board */
-+	keyboard-backlight {
-+		compatible = "motorola,pm7500-keyboard-backlight";
 +	};
 +
 +	/* TI bq27505 fuel gauge (legacy-command family, like bq27500) */
