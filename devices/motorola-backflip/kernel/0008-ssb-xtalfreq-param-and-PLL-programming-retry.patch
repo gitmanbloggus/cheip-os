@@ -1,0 +1,63 @@
+diff --git a/drivers/ssb/driver_chipcommon_pmu.c b/drivers/ssb/driver_chipcommon_pmu.c
+index c93141bf9..48a6e4e14 100644
+--- a/drivers/ssb/driver_chipcommon_pmu.c
++++ b/drivers/ssb/driver_chipcommon_pmu.c
+@@ -226,6 +226,7 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+ 	u32 buffer_strength = 0;
+ 	u32 tmp, pllctl, pmuctl;
+ 	unsigned int i;
++	int program_retry;
+ 
+ 	if (bus->chip_id == 0x4312) {
+ 		/* We do not touch the BCM4312 PLL and assume
+@@ -252,6 +253,16 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+ 	dev_info(cc->dev->dev, "Programming PLL to %u.%03u MHz\n",
+ 		 crystalfreq / 1000, crystalfreq % 1000);
+ 
++	/*
++	 * The register window is unreliable while the PLL is off: on some
++	 * boards (BCM4325 with a 38.4 MHz crystal on SDIO) the first
++	 * attempt leaves XTALFREQ unprogrammed and the next init runs the
++	 * whole sequence again and succeeds. Verify and retry so that a
++	 * single probe is enough and b43 does not lose the chipaccess
++	 * validation to a half-programmed clock.
++	 */
++	for (program_retry = 0; program_retry < 3; program_retry++) {
++
+ 	/* First turn the PLL off. */
+ 	switch (bus->chip_id) {
+ 	case 0x4325:
+@@ -312,12 +323,32 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+ 			& SSB_CHIPCO_PMU_CTL_ILP_DIV;
+ 	pmuctl |= ((u32)e->xf << SSB_CHIPCO_PMU_CTL_XTALFREQ_SHIFT) & SSB_CHIPCO_PMU_CTL_XTALFREQ;
+ 	chipco_write32(cc, SSB_CHIPCO_PMU_CTL, pmuctl);
++
++		pmuctl = chipco_read32(cc, SSB_CHIPCO_PMU_CTL);
++		if (((pmuctl & SSB_CHIPCO_PMU_CTL_XTALFREQ) >>
++		     SSB_CHIPCO_PMU_CTL_XTALFREQ_SHIFT) == e->xf)
++			break;
++		dev_dbg(cc->dev->dev, "PLL programming did not stick, retry\n");
++		udelay(1000);
++	}
++	if (program_retry == 3)
++		dev_warn(cc->dev->dev, "PLL programming failed after retries\n");
+ }
+ 
++/* Crystal frequency in kHz for boards whose bus cannot carry NVRAM
++ * (SDIO/PCMCIA modules): "ssb.xtalfreq=38400". Without it SDIO chips fall
++ * back to 15.36 MHz and the PLL is programmed for the wrong crystal -
++ * on the BCM4325 that makes the backplane unreliable and b43's
++ * chipaccess validation fails (Backflip motus: xtalfreq=38400 in the
++ * module's own nvram). */
++static uint ssb_xtalfreq_khz;
++module_param_named(xtalfreq, ssb_xtalfreq_khz, uint, 0444);
++MODULE_PARM_DESC(xtalfreq, "Crystal frequency in kHz (0 = default)");
++
+ static void ssb_pmu_pll_init(struct ssb_chipcommon *cc)
+ {
+ 	struct ssb_bus *bus = cc->dev->bus;
+-	u32 crystalfreq = 0; /* in kHz. 0 = keep default freq. */
++	u32 crystalfreq = ssb_xtalfreq_khz; /* in kHz. 0 = keep default freq. */
+ 
+ 	if (bus->bustype == SSB_BUSTYPE_SSB) {
+ #ifdef CONFIG_BCM47XX

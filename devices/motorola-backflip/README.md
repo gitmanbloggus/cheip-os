@@ -86,3 +86,14 @@ decoded in `motus.kmap`'s header: sym = printed alt, func = alt+shift).
 The bring-up initramfs loads it with `keymap-load` (same mechanism as
 the Dream); once the shell runs, the same table has to reach evdev
 users (xkb option or the shell's key handling) - tracked for Phase 3.
+
+### WiFi: bcm4325 PLL/chipaccess fix (`0008`)
+
+b43 failed `b43_validate_chipaccess` on most cold boots: ssb programmed
+the BBPLL for a fallback 15.36 MHz crystal (it only reads `xtalfreq`
+from NVRAM on router buses), but the module's own nvram says 38.4 MHz.
+Two fixes: an `ssb.xtalfreq=<kHz>` module parameter used by
+`ssb_pmu_pll_init`, and a verify-and-retry around the PMU_CTL
+programming - the register window is unreliable right after the PLL-off
+step and a second attempt is what made it stick. The bring-up init runs
+`modprobe ssb xtalfreq=38400` before b43.
