@@ -70,3 +70,13 @@ or the recovery partition; the stock fastboot never enumerates USB, so
 plan for `dd` of `boot-mainline` images as root or the U-Boot menu. Full
 steps once the update plumbing per device exists (see `install.json`, to
 be written).
+
+## Keyboard layers (`motus.kmap`)
+
+The DT keymap emits PC keycodes, so letters work by default. The
+Backflip has no number row: digits and specials are the keyboard's
+Alt layer (Android resolves it from `adp5588_motus.kcm.bin`; columns
+decoded in `motus.kmap`'s header: sym = printed alt, func = alt+shift).
+The bring-up initramfs loads it with `keymap-load` (same mechanism as
+the Dream); once the shell runs, the same table has to reach evdev
+users (xkb option or the shell's key handling) - tracked for Phase 3.
