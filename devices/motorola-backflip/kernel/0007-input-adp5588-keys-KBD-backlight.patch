@@ -1,0 +1,128 @@
+diff --git a/drivers/input/keyboard/adp5588-keys.c b/drivers/input/keyboard/adp5588-keys.c
+index dde95f662..213a40262 100644
+--- a/drivers/input/keyboard/adp5588-keys.c
++++ b/drivers/input/keyboard/adp5588-keys.c
+@@ -19,6 +19,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/irq.h>
+ #include <linux/ktime.h>
++#include <linux/leds.h>
+ #include <linux/module.h>
+ #include <linux/pinctrl/pinconf-generic.h>
+ #include <linux/platform_device.h>
+@@ -194,6 +195,9 @@ struct adp5588_kpad {
+ 	struct mutex gpio_lock;	/* Protect cached dir, dat_out */
+ 	u8 dat_out[3];
+ 	u8 dir[3];
++	/* optional keyboard backlight on GPIO output bits */
++	struct led_classdev bl_led;
++	unsigned int bl_mask;
+ 	u8 int_en[3];
+ 	u8 irq_mask[3];
+ 	u8 pull_dis[3];
+@@ -279,6 +283,96 @@ static int adp5588_gpio_set_config(struct gpio_chip *chip,  unsigned int off,
+ 			     kpad->pull_dis[bank]);
+ }
+ 
++/*
++ * Keyboard backlight: one or more GPIO output bits of the chip drive
++ * external LED enables (Motorola motus: EL_EN_1/EL_EN_2 on COL8/COL9,
++ * GPIO 16/17, mask 0x30000). The LED is binary; the bits must not be
++ * used by the key matrix, and this bypasses gpiolib ownership - do not
++ * also export the same bits through the gpio chip.
++ *
++ * Opt-in via the DT property adi,keyboard-backlight-mask; the LED name
++ * matches the AOSP "keyboard-backlight" light userspace already knows.
++ */
++static void adp5588_kbd_bl_set(struct led_classdev *led_cdev,
++			       enum led_brightness value)
++{
++	struct adp5588_kpad *kpad =
++		container_of(led_cdev, struct adp5588_kpad, bl_led);
++	unsigned int mask = kpad->bl_mask;
++	int bank, error = 0;
++
++	mutex_lock(&kpad->gpio_lock);
++	for (bank = 0; bank < 3 && mask >> (8 * bank); bank++) {
++		unsigned char bits = (mask >> (8 * bank)) & 0xff;
++
++		if (!bits)
++			continue;
++		if (value)
++			kpad->dat_out[bank] |= bits;
++		else
++			kpad->dat_out[bank] &= ~bits;
++		error = adp5588_write(kpad->client, GPIO_DAT_OUT1 + bank,
++				      kpad->dat_out[bank]);
++		if (error)
++			break;
++	}
++	mutex_unlock(&kpad->gpio_lock);
++	if (error)
++		dev_warn(&kpad->client->dev,
++			 "keyboard backlight write failed: %d\n", error);
++}
++
++static void adp5588_kbd_bl_init(struct adp5588_kpad *kpad)
++{
++	unsigned int mask;
++	int bank, error = 0;
++
++	if (of_property_read_u32(kpad->client->dev.of_node,
++				 "adi,keyboard-backlight-mask", &mask) ||
++	    !mask || mask >= BIT(20))
++		return;
++
++	/* the vendor configuration: outputs, low (off) to start */
++	mutex_lock(&kpad->gpio_lock);
++	for (bank = 0; bank < 3; bank++) {
++		unsigned char bits = (mask >> (8 * bank)) & 0xff;
++
++		if (!bits)
++			continue;
++		kpad->dir[bank] |= bits;
++		error = adp5588_write(kpad->client, GPIO_DIR1 + bank,
++				      kpad->dir[bank]);
++		if (error)
++			break;
++		kpad->dat_out[bank] &= ~bits;
++		error = adp5588_write(kpad->client, GPIO_DAT_OUT1 + bank,
++				      kpad->dat_out[bank]);
++		if (error)
++			break;
++	}
++	mutex_unlock(&kpad->gpio_lock);
++	if (error) {
++		dev_warn(&kpad->client->dev,
++			 "keyboard backlight setup failed: %d\n", error);
++		return;
++	}
++
++	kpad->bl_mask = mask;
++	kpad->bl_led.name = "keyboard-backlight";
++	kpad->bl_led.max_brightness = 1;
++	kpad->bl_led.brightness_set = adp5588_kbd_bl_set;
++
++	error = devm_led_classdev_register(&kpad->client->dev,
++					   &kpad->bl_led);
++	if (error)
++		dev_warn(&kpad->client->dev,
++			 "keyboard backlight LED registration failed: %d\n",
++			 error);
++	else
++		dev_info(&kpad->client->dev,
++			 "keyboard backlight on gpio mask 0x%05x\n", mask);
++}
++
+ static int adp5588_gpio_direction_input(struct gpio_chip *chip, unsigned int off)
+ {
+ 	struct adp5588_kpad *kpad = gpiochip_get_data(chip);
+@@ -795,6 +889,8 @@ static int adp5588_probe(struct i2c_client *client)
+ 	if (error)
+ 		return error;
+ 
++	adp5588_kbd_bl_init(kpad);
++
+ 	if (client->irq) {
+ 		error = devm_request_threaded_irq(&client->dev, client->irq,
+ 						  adp5588_hard_irq, adp5588_thread_irq,

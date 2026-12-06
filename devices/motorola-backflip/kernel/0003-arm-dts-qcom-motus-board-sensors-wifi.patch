@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..cf94a7055
+index 000000000..38d309c14
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,333 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -153,6 +153,8 @@ index 000000000..cf94a7055
 +		compatible = "adi,adp5588";
 +		reg = <0x34>;
 +		interrupts-extended = <&gpio 21 IRQ_TYPE_EDGE_FALLING>;
++		/* EL_EN_1/2 on COL8/COL9 (GPIO 16/17): keyboard light */
++		adi,keyboard-backlight-mask = <0x00030000>;
 +		keypad,num-rows = <8>;
 +		keypad,num-columns = <7>;
 +		linux,keymap = <
