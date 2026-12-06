@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..ffbed53da
+index 000000000..8ca86f63a
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,327 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -228,6 +228,12 @@ index 000000000..ffbed53da
 +		reg = <0x1c>;
 +		interrupts-extended = <&gpio 58 IRQ_TYPE_EDGE_FALLING>;
 +		reset-gpios = <&gpio 57 GPIO_ACTIVE_LOW>;
++	};
++
++	/* TI bq27505 fuel gauge (legacy-command family, like bq27500) */
++	battery@55 {
++		compatible = "ti,bq27505";
++		reg = <0x55>;
 +	};
 +
 +	/*
