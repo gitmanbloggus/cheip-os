@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..71a7fcd61
+index 000000000..688cfa231
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,309 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -116,6 +116,8 @@ index 000000000..71a7fcd61
 +	cap-sdio-irq;
 +	keep-power-in-suspend;
 +	mmc-pwrseq = <&wifi_pwrseq>;
++	/* the card's ALERTn is a TLMM pin, not the PL180's DAT1 */
++	sdio-irq-gpios = <&gpio 19 IRQ_TYPE_EDGE_FALLING>;
 +	bus-width = <4>;
 +	pinctrl-names = "default";
 +	pinctrl-0 = <&motus_sdc2_default>;
@@ -291,6 +293,13 @@ index 000000000..71a7fcd61
 +			bias-pull-up;
 +			drive-strength = <8>;
 +			output-enable;
++		};
++
++		/* WLAN_HOST_IRQ: plain input, pulled up (stock GPIO_CFG(19,...)) */
++		irq-pins {
++			pins = "gpio19";
++			function = "gpio";
++			bias-pull-up;
 +		};
 +	};
 +

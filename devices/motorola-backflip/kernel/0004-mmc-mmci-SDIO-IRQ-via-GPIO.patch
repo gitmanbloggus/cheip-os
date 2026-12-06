@@ -1,0 +1,95 @@
+--- a/drivers/mmc/host/mmci.c
++++ b/drivers/mmc/host/mmci.c
+@@ -2131,6 +2131,39 @@
+ 	}
+ }
+ 
++/*
++ * A second way SDIO card interrupts can arrive: some boards wire the
++ * card's ALERT pin (not the DAT1 status path of the PrimeCell) to a
++ * plain SoC GPIO: the Qualcomm MSM7201A with the Broadcom BCM4325,
++ * for one. The GPIO interrupt is only a doorbell; it feeds the
++ * regular SDIO IRQ machinery, so the card's function drivers (b43)
++ * cannot tell the difference. Described by "sdio-irq-gpios".
++ */
++static irqreturn_t mmci_gpio_sdio_irq(int irq, void *data)
++{
++	struct mmci_host *host = data;
++
++	if (host->sdio_irq_enabled)
++		mmc_sdio_irq(host->mmc);
++
++	return IRQ_HANDLED;
++}
++
++static void mmci_gpio_enable_sdio_irq(struct mmc_host *mmc, int enable)
++{
++	struct mmci_host *host = mmc_priv(mmc);
++
++	if (enable == host->sdio_irq_enabled)
++		return;
++
++	if (enable)
++		enable_irq(host->sdio_gpio_irq);
++	else
++		disable_irq(host->sdio_gpio_irq);
++
++	host->sdio_irq_enabled = enable;
++}
++
+ static void mmci_ack_sdio_irq(struct mmc_host *mmc)
+ {	struct mmci_host *host = mmc_priv(mmc);
+ 	unsigned long flags;
+@@ -2419,6 +2452,38 @@
+ 				       host->variant->datactrl_mask_sdio);
+ 	}
+ 
++	/*
++	 * The variant has no DAT1 status path, but the board routed
++	 * the card interrupt to a GPIO: serve the SDIO IRQ from there.
++	 * Without the property, core validation will (rightly) reject
++	 * a cap-sdio-irq host, as the probe -22 did on MSM7201A.
++	 */
++	if ((host->mmc->caps & MMC_CAP_SDIO_IRQ) &&
++	    !variant->supports_sdio_irq) {
++		struct gpio_desc *desc;
++		int irq, err;
++
++		desc = devm_gpiod_get_optional(dev, "sdio-irq", GPIOD_IN);
++		if (IS_ERR(desc))
++			return PTR_ERR(desc);
++		if (desc) {
++			irq = gpiod_to_irq(desc);
++			if (irq < 0)
++				return dev_err_probe(dev, irq,
++						     "no IRQ for the SDIO GPIO\n");
++			host->sdio_irq_gpio = desc;
++			host->sdio_gpio_irq = irq;
++			err = devm_request_threaded_irq(dev, irq, NULL,
++					mmci_gpio_sdio_irq,
++					IRQF_ONESHOT | IRQF_NO_AUTOEN |
++					irqd_get_trigger_type(irq_get_irq_data(irq)),
++					"sdio-irq-gpio", host);
++			if (err)
++				return dev_err_probe(dev, err,
++						     "cannot get the SDIO GPIO IRQ\n");
++			mmci_ops.enable_sdio_irq = mmci_gpio_enable_sdio_irq;
++		}
++	}
+ 
+ 	/* Variants with mandatory busy timeout in HW needs R1B responses. */
+ 	if (variant->busy_timeout)
+--- a/drivers/mmc/host/mmci.h
++++ b/drivers/mmc/host/mmci.h
+@@ -449,6 +449,11 @@
+ 	struct pinctrl		*pinctrl;
+ 	struct pinctrl_state	*pins_opendrain;
+ 
++	/* SDIO IRQ hard-wired to a SoC GPIO (see mmci_probe) */
++	struct gpio_desc	*sdio_irq_gpio;
++	int			sdio_gpio_irq;
++	u8			sdio_irq_enabled:1;
++
+ 	u8			hw_designer;
+ 	u8			hw_revision:4;
+ 

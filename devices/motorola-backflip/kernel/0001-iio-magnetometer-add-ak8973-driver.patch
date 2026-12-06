@@ -99,10 +99,10 @@ index 8f2205975..b7727104e 100644
  obj-$(CONFIG_ALS31300)	+= als31300.o
 diff --git a/drivers/iio/magnetometer/ak8973.c b/drivers/iio/magnetometer/ak8973.c
 new file mode 100644
-index 000000000..13856c61d
+index 000000000..7610740c4
 --- /dev/null
 +++ b/drivers/iio/magnetometer/ak8973.c
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,462 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * IIO driver for the AKM AK8973 3-axis magnetometer.
@@ -203,8 +203,9 @@ index 000000000..13856c61d
 +
 +static int ak8973_init_device(struct ak8973_data *data)
 +{
-+	u8 buf[AK8973_REG_HZGA - AK8973_REG_HXDA + 1];
 +	u8 gains[3];
++	/* burst: register, then offset DACs x3 + gain DACs x3 */
++	u8 buf[7];
 +	struct i2c_msg msgs[2];
 +	int ret;
 +
@@ -251,22 +252,31 @@ index 000000000..13856c61d
 +
 +static void ak8973_power_off(struct ak8973_data *data)
 +{
-+	regulator_disable(data->vdo);
-+	regulator_disable(data->vdd);
++	if (data->vdo)
++		regulator_disable(data->vdo);
++	if (data->vdd)
++		regulator_disable(data->vdd);
 +}
 +
 +static int ak8973_power_on(struct ak8973_data *data)
 +{
 +	int ret;
 +
-+	ret = regulator_enable(data->vdd);
-+	if (ret < 0)
-+		return ret;
++	/* the supplies are optional (always-on rails); NULL skips cleanly,
++	 * regulator core itself does NOT tolerate NULL here */
++	if (data->vdd) {
++		ret = regulator_enable(data->vdd);
++		if (ret < 0)
++			return ret;
++	}
 +
-+	ret = regulator_enable(data->vdo);
-+	if (ret < 0) {
-+		regulator_disable(data->vdd);
-+		return ret;
++	if (data->vdo) {
++		ret = regulator_enable(data->vdo);
++		if (ret < 0) {
++			if (data->vdd)
++				regulator_disable(data->vdd);
++			return ret;
++		}
 +	}
 +
 +	/* datasheet tSLEEP-to-ready, rounded up through a sleep */
