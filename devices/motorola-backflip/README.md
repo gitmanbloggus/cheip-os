@@ -97,3 +97,24 @@ Two fixes: an `ssb.xtalfreq=<kHz>` module parameter used by
 programming - the register window is unreliable right after the PLL-off
 step and a second attempt is what made it stick. The bring-up init runs
 `modprobe ssb xtalfreq=38400` before b43.
+
+### Input: touchscreen, proximity, capacitive-button backlight
+
+- **`0009` Key08/Q5100 touchscreen** (i2c `0x11`, INT gpio 41 level-low,
+  reset gpio 84). The chip runs its own firmware and pushes 6-byte
+  messages; the driver ports the vendor decode (10-bit positions in
+  bytes 2-5, axes transposed/inverted versus the 320x480 portrait
+  panel) to a single-pointer input device, with the rear "minipad"
+  trackpad left to its own driver. Validated on hardware: center tap
+  reports (163,228), corner taps land in the corners, releases emit
+  `BTN_TOUCH 0`.
+- **`0010` SFH7743 proximity** (not on i2c): enable gpio 16, latched
+  presence gpio 29 with a pull-up (the stock kernel notes P3A needs
+  it), both edges as IRQ, exposed as `SW_FRONT_PROXIMITY`. Also adds
+  the `PCOM_PM_MPP_CONFIG_I_SINK` opcode (100) to the proc_comm header.
+- **`0007` (updated) button backlight**: the four capacitive keys are
+  PMIC MPP7 used as an analog current sink (proc_comm opcode 100, mpp
+  id 6, `(level << 16) | switch`, 0-7 = 5-40 mA) on the shared 5.0 V
+  boost rail. The driver now owns that rail with a usage mask shared
+  with the keyboard backlight and defaults the buttons to the 5 mA
+  step (10 mA was verified but too bright).

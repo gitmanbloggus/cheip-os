@@ -13,3 +13,8 @@ CONFIG_WLAN_VENDOR_BROADCOM=y
 CONFIG_B43=m
 CONFIG_B43_SDIO=y
 CONFIG_B43_LEDS=y
+
+# touchscreen (motus): Key08/Q5100 front panel on i2c 0x11, INT gpio 41 (0009)
+CONFIG_TOUCHSCREEN_KEY08=m
+# proximity (motus): OSRAM SFH7743, enable gpio 16 / presence gpio 29 (0010)
+CONFIG_INPUT_SFH7743=m

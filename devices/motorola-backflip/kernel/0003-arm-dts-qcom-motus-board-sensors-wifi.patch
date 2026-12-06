@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..11b31efed
+index 000000000..72bae85a3
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,379 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -64,6 +64,18 @@ index 000000000..11b31efed
 +	keyboard-backlight {
 +		compatible = "motorola,pm7500-keyboard-backlight";
 +	};
++	/*
++	 * OSRAM SFH7743 proximity sensor: power enable on gpio 16, latched
++	 * presence output on gpio 29 (high = something close).  Not on i2c.
++	 */
++	proximity {
++		compatible = "motorola,sfh7743";
++		enable-gpios = <&gpio 16 GPIO_ACTIVE_HIGH>;
++		sense-gpios = <&gpio 29 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&motus_prox_default>;
++	};
++
 +
 +	wifi_pwrseq: wifi-pwrseq {
 +		compatible = "mmc-pwrseq-simple";
@@ -254,6 +266,21 @@ index 000000000..11b31efed
 +	};
 +
 +	/*
++	 * Front capacitive touchscreen: Key08/Q5100 (i2c 0x11). INT is
++	 * level-low on gpio 41, reset is active-low on gpio 84. The chip
++	 * also reports the keyboard slide switch (SW_LID) in its message
++	 * stream; the rear trackpad is a sibling minipad at 0x54.
++	 */
++	touchscreen@11 {
++		compatible = "motorola,key08";
++		reg = <0x11>;
++		interrupts-extended = <&gpio 41 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&gpio 84 GPIO_ACTIVE_HIGH>;
++		touchscreen-size-x = <320>;
++		touchscreen-size-y = <480>;
++	};
++
++	/*
 +	 * LM3535 backlight is now a driver (0006). Still to be written
 +	 * up as mainline drivers from the stock sources, listed with
 +	 * the constants they will need (all from board-mot.h /
@@ -292,6 +319,23 @@ index 000000000..11b31efed
 +			bias-disable;
 +			drive-strength = <8>;
 +			output-enable;
++		};
++	};
++
++	/* SFH7743 proximity: enable output (16), presence input (29, pull-up) */
++	motus_prox_default: motus-prox-default-state {
++		enable-pins {
++			pins = "gpio16";
++			function = "gpio";
++			drive-strength = <2>;
++			output-low;
++		};
++
++		sense-pins {
++			pins = "gpio29";
++			function = "gpio";
++			bias-pull-up;
++			input-enable;
 +		};
 +	};
 +

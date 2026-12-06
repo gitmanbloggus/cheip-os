@@ -1,41 +1,9 @@
-diff --git a/drivers/leds/Kconfig b/drivers/leds/Kconfig
-index 7ec2c8d78..da0719f84 100644
---- a/drivers/leds/Kconfig
-+++ b/drivers/leds/Kconfig
-@@ -912,6 +912,15 @@ config LEDS_SYSCON
- 	  devices. This will only work with device tree enabled
- 	  devices.
- 
-+config LEDS_PM7500_KBD
-+	tristate "PM7500 keyboard backlight (MSM7x01)"
-+	depends on QCOM_MSM_PROC_COMM && RPMSG_QCOM_SMD_RPCROUTER
-+	help
-+	  Keyboard backlight of Motorola MSM7x01 phones (Backflip): the
-+	  PM7500 boost rail plus the PMIC LED_KEYPAD intensity through the
-+	  modem ONCRPC PM service. Works with the vendor-led behaviour alive:
-+	  levels 0..5, ambient-light dim selection via sysfs.
-+
- config LEDS_PM8058
- 	tristate "LED Support for the Qualcomm PM8058 PMIC"
- 	depends on MFD_PM8XXX
-diff --git a/drivers/leds/Makefile b/drivers/leds/Makefile
-index 4d4b08915..476bab6a7 100644
---- a/drivers/leds/Makefile
-+++ b/drivers/leds/Makefile
-@@ -82,6 +82,7 @@ obj-$(CONFIG_LEDS_PCA9532)		+= leds-pca9532.o
- obj-$(CONFIG_LEDS_PCA955X)		+= leds-pca955x.o
- obj-$(CONFIG_LEDS_PCA963X)		+= leds-pca963x.o
- obj-$(CONFIG_LEDS_PCA995X)		+= leds-pca995x.o
-+obj-$(CONFIG_LEDS_PM7500_KBD)	+= leds-pm7500-kbd.o
- obj-$(CONFIG_LEDS_PM8058)		+= leds-pm8058.o
- obj-$(CONFIG_LEDS_POWERNV)		+= leds-powernv.o
- obj-$(CONFIG_LEDS_PWM)			+= leds-pwm.o
 diff --git a/drivers/leds/leds-pm7500-kbd.c b/drivers/leds/leds-pm7500-kbd.c
 new file mode 100644
-index 000000000..53b138afe
+index 000000000..a9c2437ee
 --- /dev/null
 +++ b/drivers/leds/leds-pm7500-kbd.c
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,390 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Keyboard backlight for Motorola MSM7x01 boards (Backflip "motus"),
@@ -74,16 +42,24 @@ index 000000000..53b138afe
 +#define LED_KEYPAD		1
 +#define VREG_BOOST_ID		17	/* "boost", arch/arm/mach-msm/vreg.c */
 +#define VREG_BOOST_MV		4100
++#define VREG_BTN_MV		5000	/* the button LEDs run at 5.0 V */
++#define MPP_BTN_ID		6	/* "mpp7", arch/arm/mach-msm/mpp.c */
++#define BTN_LED_NAME		"button-backlight"
 +#define PMIC_LEVEL_MAX		5	/* vendor DEFAULT_MAX */
 +#define PMIC_LEVEL_DIM		2	/* vendor DEFAULT_DIM */
 +#define PMIC_STEP_DELAY_MS	50	/* vendor DEFAULT_SLEEP */
 +
++#define BOOST_KBD	BIT(0)
++#define BOOST_BTN	BIT(1)
++
 +struct pm7500_kbd {
 +	struct led_classdev cdev;
++	struct led_classdev btn_cdev;
 +	struct oncrpc_client *rpc;
 +	struct mutex lock;		/* serializes RPC + rail */
 +	int level;			/* current PMIC LED level */
-+	bool boost;
++	unsigned int boost_users;	/* BOOST_* bits */
++	u32 boost_mv;			/* current rail voltage */
 +	bool dim;			/* ambient light is dark */
 +	struct delayed_work retry;
 +};
@@ -91,6 +67,13 @@ index 000000000..53b138afe
 +static char *led_name = "keyboard-backlight";
 +module_param(led_name, charp, 0444);
 +MODULE_PARM_DESC(led_name, "LED class device name");
++static char *btn_led_name = BTN_LED_NAME;
++module_param(btn_led_name, charp, 0444);
++MODULE_PARM_DESC(btn_led_name, "button LED class device name");
++/* PM_MPP__I_SINK__LEVEL_5mA..40mA, index 0..7 */
++static int btn_isink_level;
++module_param(btn_isink_level, int, 0644);
++MODULE_PARM_DESC(btn_isink_level, "button LED sink current index (0 = 5 mA .. 7 = 40 mA)");
 +
 +static int pcom_vreg(bool on, u32 mv)
 +{
@@ -108,6 +91,60 @@ index 000000000..53b138afe
 +	}
 +
 +	return qcom_proc_comm(PCOM_VREG_SWITCH, &id, &val);
++}
++
++/*
++ * The keyboard and button backlights share the PM7500 boost rail.  Keep
++ * a small usage mask so turning one off never starves the other, and
++ * raise the rail to 5.0 V only while the button LEDs need it.
++ */
++static int boost_enable(struct pm7500_kbd *d, unsigned int user, u32 mv)
++{
++	u32 id, val;
++	int ret;
++
++	if (!d->boost_users) {
++		ret = pcom_vreg(true, mv);
++		if (ret)
++			return ret;
++		d->boost_mv = mv;
++	} else if (mv > d->boost_mv) {
++		id = VREG_BOOST_ID;
++		val = mv;
++		ret = qcom_proc_comm(PCOM_VREG_SET_LEVEL, &id, &val);
++		if (ret)
++			return ret;
++		d->boost_mv = mv;
++	}
++
++	d->boost_users |= user;
++	return 0;
++}
++
++static void boost_disable(struct pm7500_kbd *d, unsigned int user)
++{
++	u32 id, val;
++
++	d->boost_users &= ~user;
++	if (!d->boost_users) {
++		pcom_vreg(false, 0);
++		d->boost_mv = 0;
++		return;
++	}
++	if (!(d->boost_users & BOOST_BTN) && d->boost_mv > VREG_BOOST_MV) {
++		id = VREG_BOOST_ID;
++		val = VREG_BOOST_MV;
++		if (!qcom_proc_comm(PCOM_VREG_SET_LEVEL, &id, &val))
++			d->boost_mv = VREG_BOOST_MV;
++	}
++}
++
++static int mpp_btn_sink(bool on)
++{
++	u32 id = MPP_BTN_ID;
++	u32 cfg = ((u32)btn_isink_level << 16) | (on ? 1 : 0);
++
++	return qcom_proc_comm(PCOM_PM_MPP_CONFIG_I_SINK, &id, &cfg);
 +}
 +
 +static int pmic_led_set(struct pm7500_kbd *d, u32 level)
@@ -156,25 +193,38 @@ index 000000000..53b138afe
 +
 +	mutex_lock(&d->lock);
 +	if (value) {
-+		if (!d->boost) {
-+			ret = pcom_vreg(true, VREG_BOOST_MV);
-+			if (ret) {
-+				dev_warn(cdev->dev, "boost on failed: %d\n", ret);
-+				goto out;
-+			}
-+			d->boost = true;
++		ret = boost_enable(d, BOOST_KBD, VREG_BOOST_MV);
++		if (ret) {
++			dev_warn(cdev->dev, "boost on failed: %d\n", ret);
++			goto out;
 +		}
 +		ramp_to(d, d->dim ? PMIC_LEVEL_DIM : PMIC_LEVEL_MAX);
 +	} else {
 +		ramp_to(d, 0);
-+		if (d->boost) {
-+			ret = pcom_vreg(false, 0);
-+			if (ret)
-+				dev_warn(cdev->dev, "boost off failed: %d\n", ret);
-+			d->boost = false;
-+		}
++		boost_disable(d, BOOST_KBD);
 +	}
 +out:
++	mutex_unlock(&d->lock);
++	return ret;
++}
++
++static int pm7500_btn_brightness_set(struct led_classdev *cdev,
++				     enum led_brightness value)
++{
++	struct pm7500_kbd *d = container_of(cdev, struct pm7500_kbd, btn_cdev);
++	int ret = 0;
++
++	mutex_lock(&d->lock);
++	if (value) {
++		ret = boost_enable(d, BOOST_BTN, VREG_BTN_MV);
++		if (!ret)
++			ret = mpp_btn_sink(true);
++		if (ret)
++			boost_disable(d, BOOST_BTN);
++	} else {
++		mpp_btn_sink(false);
++		boost_disable(d, BOOST_BTN);
++	}
 +	mutex_unlock(&d->lock);
 +	return ret;
 +}
@@ -274,7 +324,12 @@ index 000000000..53b138afe
 +		return ret;
 +	}
 +
-+	return 0;
++	d->btn_cdev.name = btn_led_name;
++	d->btn_cdev.max_brightness = 255;
++	d->btn_cdev.brightness_set_blocking = pm7500_btn_brightness_set;
++	d->btn_cdev.flags = LED_CORE_SUSPENDRESUME;
++
++	return devm_led_classdev_register(&pdev->dev, &d->btn_cdev);
 +}
 +
 +static void pm7500_kbd_remove(struct platform_device *pdev)
@@ -282,12 +337,13 @@ index 000000000..53b138afe
 +	struct pm7500_kbd *d = platform_get_drvdata(pdev);
 +
 +	cancel_delayed_work_sync(&d->retry);
-+	if (d->boost) {
-+		mutex_lock(&d->lock);
-+		pmic_led_set(d, 0);
++	mutex_lock(&d->lock);
++	pmic_led_set(d, 0);
++	mpp_btn_sink(false);
++	if (d->boost_users)
 +		pcom_vreg(false, 0);
-+		mutex_unlock(&d->lock);
-+	}
++	d->boost_users = 0;
++	mutex_unlock(&d->lock);
 +	if (d->rpc)
 +		oncrpc_close(d->rpc);
 +}
