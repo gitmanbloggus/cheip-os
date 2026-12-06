@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..38d309c14
+index 000000000..8527c88b1
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,333 @@
+@@ -0,0 +1,338 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -153,8 +153,6 @@ index 000000000..38d309c14
 +		compatible = "adi,adp5588";
 +		reg = <0x34>;
 +		interrupts-extended = <&gpio 21 IRQ_TYPE_EDGE_FALLING>;
-+		/* EL_EN_1/2 on COL8/COL9 (GPIO 16/17): keyboard light */
-+		adi,keyboard-backlight-mask = <0x00030000>;
 +		keypad,num-rows = <8>;
 +		keypad,num-columns = <7>;
 +		linux,keymap = <
@@ -230,6 +228,13 @@ index 000000000..38d309c14
 +		reg = <0x1c>;
 +		interrupts-extended = <&gpio 58 IRQ_TYPE_EDGE_FALLING>;
 +		reset-gpios = <&gpio 57 GPIO_ACTIVE_LOW>;
++	};
++
++	/* PM7500 PMIC keyboard backlight: managed by the modem's PMIC
++	 * service (boost rail + LED_KEYPAD intensity), see the stock
++	 * pm7540-kpd driver that actually probed on this board */
++	keyboard-backlight {
++		compatible = "motorola,pm7500-keyboard-backlight";
 +	};
 +
 +	/* TI bq27505 fuel gauge (legacy-command family, like bq27500) */
