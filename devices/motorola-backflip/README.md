@@ -142,20 +142,17 @@ and destroy the working interface.
 
 ### Charging (`0011`)
 
-The PM7500 charger is owned by the modem; Linux cannot switch it. What
-it must do is tell the modem what kind of cable is attached and how much
-current it may draw. The Dream's `htc-rpc-battery` driver already
-receives the modem's `SET_CHARGING` (off/slow/fast) and `CABLE_STATUS`
-(none/USB/AC) events and applies them to a power supply named
-`charger` - but the motus DTS never instantiated it, and no such supply
-existed. Both are added:
+The PM7500 charger is owned by the modem; Linux cannot switch it. On
+the Backflip the modem's HTC-battery service is absent, but its charger
+RPC service is present (prog `0x3000001a`, advertised as version
+`0x00010002`). Without telling it about the cable the modem does not
+charge at all - measured -191 mA while sitting on a PC USB port.
 
-- `battery { compatible = "htc,rpc-battery"; }`
-- `charger { compatible = "motorola,msm7x01-charger"; }`, a power
-  supply whose `CHARGE_TYPE` translates to the modem charger RPC
-  (prog `0x3000001a`): fast -> wall/1500 mA, slow -> PC/500 mA,
-  off -> disconnect. Sessions are bounded by a timeout like the Dream's
-  CPLD driver.
-
-Without this the modem stayed at its conservative default input
-current, below the phone's idle draw.
+`motorola,msm7x01-charger` polls `IS_CHARGER_VALID` and, when a charger
+is present, announces `usb_charger_connected(0)` + `usb_i_is_available`
+(500 mA) and then promotes to wall/1500 mA after a settle delay unless
+userspace marks the cable as a host PC. The `pc` attribute is set by
+init from the presence of `usb0` (a PC enumerates, a wall charger does
+not), so a PC is never asked for wall current while its gadget is still
+enumerating. Verified live: -198 mA -> +293 mA and
+`bq27505 status=Charging` on a PC port.
