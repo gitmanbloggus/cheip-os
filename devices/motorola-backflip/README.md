@@ -143,16 +143,20 @@ and destroy the working interface.
 ### Charging (`0011`)
 
 The PM7500 charger is owned by the modem; Linux cannot switch it. On
-the Backflip the modem's HTC-battery service is absent, but its charger
-RPC service is present (prog `0x3000001a`, advertised as version
-`0x00010002`). Without telling it about the cable the modem does not
-charge at all - measured -191 mA while sitting on a PC USB port.
+the Backflip the modem's HTC-battery service is absent, and its charger
+RPC service (prog `0x3000001a`) advertises version **`0x00010002`**, so
+a fixed-version connect fails - `ONCRPC_VERS_ANY` finds it. More
+importantly the modem does not notice a cable by itself: without the
+notifications it measured -191 mA while sitting on a PC USB port.
 
-`motorola,msm7x01-charger` polls `IS_CHARGER_VALID` and, when a charger
-is present, announces `usb_charger_connected(0)` + `usb_i_is_available`
-(500 mA) and then promotes to wall/1500 mA after a settle delay unless
-userspace marks the cable as a host PC. The `pc` attribute is set by
-init from the presence of `usb0` (a PC enumerates, a wall charger does
-not), so a PC is never asked for wall current while its gadget is still
-enumerating. Verified live: -198 mA -> +293 mA and
-`bq27505 status=Charging` on a PC port.
+`motorola,msm7x01-charger` exposes a `cable` attribute (usb/wall/none);
+init sets it every 5 s from real signals: `usb0` exists -> usb
+(500 mA), VBUS present but nothing enumerated (UDC `attached`/`powered`)
+-> wall (1500 mA after two ticks so a PC is never asked for wall
+current while enumerating), otherwise none. The driver only talks to
+the modem when the state changes.
+
+Verified live: -198 mA -> **+293 mA**, `bq27505 status=Charging` on a
+PC port. A logical disconnect/reconnect without a real VBUS transition
+does not restart the modem's state machine; init only sends `none`
+when the cable is actually gone, so real plug events work.
