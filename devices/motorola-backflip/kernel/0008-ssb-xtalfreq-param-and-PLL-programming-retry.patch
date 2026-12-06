@@ -1,8 +1,23 @@
 diff --git a/drivers/ssb/driver_chipcommon_pmu.c b/drivers/ssb/driver_chipcommon_pmu.c
-index c93141bf9..860ad429e 100644
+index c93141bf9..6a1435664 100644
 --- a/drivers/ssb/driver_chipcommon_pmu.c
 +++ b/drivers/ssb/driver_chipcommon_pmu.c
-@@ -226,6 +226,7 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+@@ -218,6 +218,14 @@ static const struct pmu1_plltab_entry * pmu1_plltab_find_entry(u32 crystalfreq)
+ }
+ 
+ /* Tune the PLL to the crystal speed. crystalfreq is in kHz. */
++/* The BCM4325 backplane needs seconds, not the usual microseconds, to
++ * become stable after the BBPLL is programmed on a cold card; SHM
++ * accesses (b43 chipaccess) fail until then.  The HAVEHT status bits do
++ * not reflect it, so wait this long unconditionally. */
++static uint ssb_pll_settle_ms = 2000;
++module_param_named(pll_settle_ms, ssb_pll_settle_ms, uint, 0644);
++MODULE_PARM_DESC(pll_settle_ms, "ms to wait after programming the BCM4325 BBPLL");
++
+ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+ 				u32 crystalfreq)
+ {
+@@ -226,6 +234,7 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
  	u32 buffer_strength = 0;
  	u32 tmp, pllctl, pmuctl;
  	unsigned int i;
@@ -10,7 +25,7 @@ index c93141bf9..860ad429e 100644
  
  	if (bus->chip_id == 0x4312) {
  		/* We do not touch the BCM4312 PLL and assume
-@@ -252,6 +253,16 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+@@ -252,6 +261,16 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
  	dev_info(cc->dev->dev, "Programming PLL to %u.%03u MHz\n",
  		 crystalfreq / 1000, crystalfreq % 1000);
  
@@ -27,10 +42,21 @@ index c93141bf9..860ad429e 100644
  	/* First turn the PLL off. */
  	switch (bus->chip_id) {
  	case 0x4325:
-@@ -312,12 +323,32 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
+@@ -312,12 +331,42 @@ static void ssb_pmu1_pllinit_r0(struct ssb_chipcommon *cc,
  			& SSB_CHIPCO_PMU_CTL_ILP_DIV;
  	pmuctl |= ((u32)e->xf << SSB_CHIPCO_PMU_CTL_XTALFREQ_SHIFT) & SSB_CHIPCO_PMU_CTL_XTALFREQ;
  	chipco_write32(cc, SSB_CHIPCO_PMU_CTL, pmuctl);
++
++		/*
++		 * Programming PMU_CTL only starts the PLL.  On the BCM4325
++		 * the backplane needs a surprisingly long time (hundreds of
++		 * ms; measured >100 ms, <=250 ms here) before SHM accesses
++		 * work again; b43's chipaccess validation is the first
++		 * victim.  HAVEHT never reports the transition on this
++		 * chip, so wait unconditionally.  A cold card gets the
++		 * full delay; a warm re-init skips the programming above.
++		 */
++		msleep(ssb_pll_settle_ms);
 +
 +		pmuctl = chipco_read32(cc, SSB_CHIPCO_PMU_CTL);
 +		if (((pmuctl & SSB_CHIPCO_PMU_CTL_XTALFREQ) >>
@@ -52,7 +78,6 @@ index c93141bf9..860ad429e 100644
 +static uint ssb_xtalfreq_khz;
 +module_param_named(xtalfreq, ssb_xtalfreq_khz, uint, 0444);
 +MODULE_PARM_DESC(xtalfreq, "Crystal frequency in kHz (0 = default)");
-+
  static void ssb_pmu_pll_init(struct ssb_chipcommon *cc)
  {
  	struct ssb_bus *bus = cc->dev->bus;

@@ -89,14 +89,25 @@ users (xkb option or the shell's key handling) - tracked for Phase 3.
 
 ### WiFi: bcm4325 PLL/chipaccess fix (`0008`)
 
-b43 failed `b43_validate_chipaccess` on most cold boots: ssb programmed
-the BBPLL for a fallback 15.36 MHz crystal (it only reads `xtalfreq`
-from NVRAM on router buses), but the module's own nvram says 38.4 MHz.
-Two fixes: an `ssb.xtalfreq=<kHz>` module parameter used by
-`ssb_pmu_pll_init`, and a verify-and-retry around the PMU_CTL
-programming - the register window is unreliable right after the PLL-off
-step and a second attempt is what made it stick. The bring-up init runs
-`modprobe ssb xtalfreq=38400` before b43.
+b43 failed `b43_validate_chipaccess` on most cold boots. Three things
+were wrong or missing:
+
+1. ssb programmed the BBPLL for a fallback 15.36 MHz crystal (it only
+   reads `xtalfreq` from NVRAM on router buses) while the module's own
+   nvram says 38.4 MHz. New `ssb.xtalfreq=<kHz>` module parameter;
+   bring-up runs `modprobe ssb xtalfreq=38400` before b43.
+2. The PMU_CTL write needs verification: a first attempt can be lost
+   while the backplane is unstable, so it is retried until XTALFREQ
+   reads back as programmed.
+3. The real chipaccess killer: after a cold PLL program the backplane
+   needs an unexpectedly long settle before SHM works. Instrumented
+   measurements: 20 ms fail, 100 ms fail, 250 ms pass, 2 s pass. The
+   HAVEHT/PMU_STAT status bits never report the transition on the 4325,
+   so `ssb.pll_settle_ms` (default 2000) sleeps unconditionally after
+   programming. Warm re-inits early-return and do not pay the delay.
+
+Verified live with a card power-cycle: first probe passes chipaccess
+and `wlan0` appears.
 
 ### Input: touchscreen, proximity, capacitive-button backlight
 
