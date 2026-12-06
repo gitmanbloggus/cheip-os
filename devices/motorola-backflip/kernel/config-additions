@@ -18,3 +18,8 @@ CONFIG_B43_LEDS=y
 CONFIG_TOUCHSCREEN_KEY08=m
 # proximity (motus): OSRAM SFH7743, enable gpio 16 / presence gpio 29 (0010)
 CONFIG_INPUT_SFH7743=m
+
+# charger (motus): PM7500 is modem-owned; tell it cable type and current (0011)
+CONFIG_CHARGER_MOT=m
+# the modem reports cable/charger decisions over the HTC battery RPC (0011)
+CONFIG_BATTERY_HTC_RPC=m

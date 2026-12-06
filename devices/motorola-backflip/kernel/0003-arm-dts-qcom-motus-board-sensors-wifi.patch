@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..72bae85a3
+index 000000000..06cf7674a
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,398 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -68,6 +68,25 @@ index 000000000..72bae85a3
 +	 * OSRAM SFH7743 proximity sensor: power enable on gpio 16, latched
 +	 * presence output on gpio 29 (high = something close).  Not on i2c.
 +	 */
++	/*
++	 * Battery/charger events from the modem over the HTC battery RPC
++	 * (same service the Dream uses): cable status (none/USB/AC) and
++	 * the modem's charging decision.  The driver switches the
++	 * "charger" supply below.
++	 */
++	battery {
++		compatible = "htc,rpc-battery";
++	};
++
++	/*
++	 * The PM7500 charger is modem-owned; this glue exposes the
++	 * "charger" supply that the HTC battery RPC driver switches and
++	 * tells the modem the cable type / allowed input current.
++	 */
++	charger {
++		compatible = "motorola,msm7x01-charger";
++	};
++
 +	proximity {
 +		compatible = "motorola,sfh7743";
 +		enable-gpios = <&gpio 16 GPIO_ACTIVE_HIGH>;

@@ -138,3 +138,24 @@ and destroy the working interface.
   boost rail. The driver now owns that rail with a usage mask shared
   with the keyboard backlight and defaults the buttons to the 5 mA
   step (10 mA was verified but too bright).
+
+
+### Charging (`0011`)
+
+The PM7500 charger is owned by the modem; Linux cannot switch it. What
+it must do is tell the modem what kind of cable is attached and how much
+current it may draw. The Dream's `htc-rpc-battery` driver already
+receives the modem's `SET_CHARGING` (off/slow/fast) and `CABLE_STATUS`
+(none/USB/AC) events and applies them to a power supply named
+`charger` - but the motus DTS never instantiated it, and no such supply
+existed. Both are added:
+
+- `battery { compatible = "htc,rpc-battery"; }`
+- `charger { compatible = "motorola,msm7x01-charger"; }`, a power
+  supply whose `CHARGE_TYPE` translates to the modem charger RPC
+  (prog `0x3000001a`): fast -> wall/1500 mA, slow -> PC/500 mA,
+  off -> disconnect. Sessions are bounded by a timeout like the Dream's
+  CPLD driver.
+
+Without this the modem stayed at its conservative default input
+current, below the phone's idle draw.
