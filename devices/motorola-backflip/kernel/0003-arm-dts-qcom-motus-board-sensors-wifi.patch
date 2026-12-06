@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..8ca86f63a
+index 000000000..cf94a7055
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,331 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -237,25 +237,29 @@ index 000000000..8ca86f63a
 +	};
 +
 +	/*
-+	 * Still to be written up as mainline drivers from the stock
-+	 * sources, listed with the constants they will need (all from
-+	 * board-mot.h / board-mot-7x01a.c):
++	 * LM3535 panel backlight (bank A) + ambient light sensor;
++	 * INT/ALSF open-drain interrupt on gpio 31, E1B shared with
++	 * the camera strobe path later. Board calibration comes from
++	 * the factory set built into the driver; resistor/boundaries
++	 * documented here for the record.
++	 */
++	backlight@38 {
++		compatible = "ti,lm3535";
++		reg = <0x38>;
++		interrupts-extended = <&gpio 31 IRQ_TYPE_EDGE_FALLING>;
++	};
++
++	/*
++	 * LM3535 backlight is now a driver (0006). Still to be written
++	 * up as mainline drivers from the stock sources, listed with
++	 * the constants they will need (all from board-mot.h /
++	 * board-mot-7x01a.c):
 +	 *
 +	 * touchscreen@11 - Motorola/Quantum "key08" slide PCB: capacitive
 +	 *   touchscreen + keyboard-flip slider (SW_LID), irq gpio 41; the
 +	 *   stock driver also speaks to a second client at 0x5f for the
 +	 *   button backlight.  drivers/input/touchscreen/key08.c, 2430
 +	 *   lines, also the minipad variant at 0x54 (irq gpio 83).
-+	 *
-+	 * backlight@38 - TI LM3535 BL/LED driver, irq gpio 31, and the
-+	 *   ambient-light ADC inside it (the stock "als" device and its
-+	 *   als_z0..z3_motus calibration constants live in
-+	 *   drivers/leds/leds-lm3535.c); in-tree leds-lm3532 is NOT
-+	 *   register compatible.
-+	 *
-+	 * battery@55 - TI bq27505 fuel gauge, irq gpio 49; add the chip
-+	 *   to drivers/power/supply/bq27xxx_battery_i2c.c (BQ2750x is in
-+	 *   the datasheet family, control-status quirks like bq27500-1).
 +	 *
 +	 * proximity - Osram SFH7743, NOT on i2c: bit-banged, enable gpio
 +	 *   16, interrupt gpio 29 (drivers/input/misc/sfh7743.c plus the

@@ -12,14 +12,20 @@ see [docs/GLES1-UI.md](../../docs/GLES1-UI.md).
 
 ## Status (bring-up, wip)
 
-Works on mainline (7.4-rc2 + `htc-dream` branch): boot chain (U-Boot →
-zImage+DTB), fb0 panel, timers/VIC, I2C bus, pcom clocks/regulators,
-ADP5588 keyboard incl. slide detect.
+Works on mainline (7.4-rc2 + `htc-dream` branch) and verified over the
+bring-up ssh channel: boot chain (U-Boot → zImage+DTB), fb0 panel,
+timers/VIC, I2C bus, pcom clocks/regulators, ADP5588 keyboard (+Alt-layer
+keymap), LIS331DLH accelerometer, AK8973 compass (3 live axes), bq27505
+fuel gauge (V/A/SOC/temp), LM3535 backlight (adopted from U-Boot,
+brightness live), USB gadget + dropbear.
 
-In tree, awaiting hardware test: `st,lis331dlh-accel` node, new
-`drivers/iio/magnetometer/ak8973.c` (port from stock), b43 SDIO id for the
-BCM4325 + `mmc-pwrseq-simple` WiFi power. Written on the Dream side, not
-yet motus-tested: touchscreen path, GPU present.
+WiFi: the whole SDIO stack works (power, mmci GPIO-routed card IRQ,
+enumeration `02d0:0493`, b43 even reads the chip: 0x4325 rev 06, radio
+2063) but mainline b43 stops at `UNSUPPORTED PHY` - upstream has no
+LP-PHY tables for the 2063 radio. The shipping route is Broadcom
+fullmac: **bcmdhd port** (dhd.ko + sdio-g-cdc-reclaim-wme.bin +
+nvram.txt all exist in the stock update zips). Tracked here; BT =
+BCM4325D1 hcd + hci_ll (dream-side path).
 
 To write (constants live in `device.json` notes + the board dts TODO
 block): key08 (touch + flip), minipad, SFH7743 proximity, LM3535
