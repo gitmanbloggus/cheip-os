@@ -60,10 +60,10 @@ index 1339619f0..08b6d0fec 100644
  obj-$(CONFIG_INPUT_SPARCSPKR)		+= sparcspkr.o
 diff --git a/drivers/input/misc/sfh7743.c b/drivers/input/misc/sfh7743.c
 new file mode 100644
-index 000000000..843ce2287
+index 000000000..486927bae
 --- /dev/null
 +++ b/drivers/input/misc/sfh7743.c
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,198 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * OSRAM SFH7743 proximity sensor on Motorola MSM7x01 boards
@@ -151,8 +151,18 @@ index 000000000..843ce2287
 +}
 +static DEVICE_ATTR_RW(enable);
 +
++static ssize_t near_show(struct device *dev, struct device_attribute *attr,
++			 char *buf)
++{
++	struct sfh7743 *sfh = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", gpiod_get_value(sfh->sense));
++}
++static DEVICE_ATTR_RO(near);
++
 +static struct attribute *sfh7743_attrs[] = {
 +	&dev_attr_enable.attr,
++	&dev_attr_near.attr,
 +	NULL,
 +};
 +ATTRIBUTE_GROUPS(sfh7743);
@@ -166,6 +176,7 @@ index 000000000..843ce2287
 +	sfh = devm_kzalloc(dev, sizeof(*sfh), GFP_KERNEL);
 +	if (!sfh)
 +		return -ENOMEM;
++	platform_set_drvdata(pdev, sfh);
 +
 +	sfh->enable = devm_gpiod_get(dev, "enable", GPIOD_OUT_LOW);
 +	if (IS_ERR(sfh->enable))

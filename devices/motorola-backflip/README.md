@@ -109,6 +109,12 @@ were wrong or missing:
 Verified live with a card power-cycle: first probe passes chipaccess
 and `wlan0` appears.
 
+On a true cold boot the backplane can still need longer than the settle
+(the HTC Dream has the same quirk). The init therefore retries the
+*SDIO function* probe in the background until a PHY appears: the card
+keeps power, ssb sees XTALFREQ already programmed and early-returns, so
+no new PLL program is involved and b43 comes up within a minute or two.
+
 ### Input: touchscreen, proximity, capacitive-button backlight
 
 - **`0009` Key08/Q5100 touchscreen** (i2c `0x11`, INT gpio 41 level-low,
