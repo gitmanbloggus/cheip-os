@@ -111,9 +111,12 @@ and `wlan0` appears.
 
 On a true cold boot the backplane can still need longer than the settle
 (the HTC Dream has the same quirk). The init therefore retries the
-*SDIO function* probe in the background until a PHY appears: the card
-keeps power, ssb sees XTALFREQ already programmed and early-returns, so
-no new PLL program is involved and b43 comes up within a minute or two.
+*SDIO function* probe in the background until **wlan0** appears: the
+card keeps power, ssb sees XTALFREQ already programmed and early-returns,
+so no new PLL program is involved and b43 comes up within a minute or
+two. The loop stops as soon as the interface exists - the phyN number
+keeps increasing across failed probes, so watching phy0 would rebind
+and destroy the working interface.
 
 ### Input: touchscreen, proximity, capacitive-button backlight
 
