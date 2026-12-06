@@ -77,34 +77,35 @@ index f3c0d1006..b16f8966a 100644
  obj-$(CONFIG_CHARGER_LTC4162L)	+= ltc4162-l-charger.o
 diff --git a/drivers/power/supply/mot-charger.c b/drivers/power/supply/mot-charger.c
 new file mode 100644
-index 000000000..2aeb4978b
+index 000000000..aed3796eb
 --- /dev/null
 +++ b/drivers/power/supply/mot-charger.c
-@@ -0,0 +1,333 @@
+@@ -0,0 +1,262 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola MSM7x01 ("motus") charger control
 + *
-+ * The PM7500 charger lives behind the modem: Linux cannot switch it.
-+ * What it must do is tell the modem that a cable is present, what kind
-+ * it is and how much current it may draw.  The modem's charger RPC
-+ * service is prog 0x3000001a (on the Backflip it advertises version
-+ * 0x00010002, so connect with ONCRPC_VERS_ANY):
++ * The PM7500 charger lives behind the modem: Linux cannot switch it,
++ * and the modem does not even notice a cable on its own - it only
++ * starts charging after the applications processor announces the cable
++ * through the charger RPC service, prog 0x3000001a (the Backflip modem
++ * advertises version 0x00010002, so connect with ONCRPC_VERS_ANY):
 + *
-+ *   2  is_charging        -> u32     8  usb_charger_disconnected
-+ *   3  is_charger_valid   -> u32     9  usb_i_is_available(mA)
-+ *   4  is_battery_valid   -> u32    10  usb_i_is_not_available
-+ *   7  usb_charger_connected(type: 0 = host PC, 2 = wall)
++ *   7  usb_charger_connected(u32 type: 0 = host PC, 2 = wall)
++ *   8  usb_charger_disconnected
++ *   9  usb_i_is_available(u32 mA)
++ *  10  usb_i_is_not_available
 + *
-+ * Without 7/9 the modem never starts charging at all on this board
-+ * (measured: -191 mA while sitting on a PC USB port).
++ * Without 7/9 the battery gauge measured -191 mA while sitting on a PC
++ * USB port; with it the same setup charges at +293 mA.
 + *
-+ * Cable type: a host PC enumerates, so the gadget creates usb0; a wall
-+ * charger does not.  Userspace (init) writes the "pc" attribute from
-+ * that signal.  When a charger first appears we always announce USB /
-+ * 500 mA (safe on any port) and only switch to wall / 1500 mA after a
-+ * settle delay, so a PC is never asked for wall current while its
-+ * gadget is still enumerating.
++ * The cable kind cannot be read from the modem, so init decides it and
++ * writes the "cable" attribute:
++ *   usb  - host PC (the gadget enumerated, usb0 exists): 500 mA
++ *   wall - VBUS but no enumeration (UDC attached/powered): 1500 mA
++ *   none - no cable: disconnect
++ * The writes are idempotent; the driver only talks to the modem when
++ * the state actually changes.
 + */
 +
 +#include <linux/kernel.h>
@@ -113,14 +114,11 @@ index 000000000..2aeb4978b
 +#include <linux/of.h>
 +#include <linux/platform_device.h>
 +#include <linux/power_supply.h>
-+#include <linux/workqueue.h>
 +
 +#include <linux/soc/qcom/smd-rpcrouter.h>
 +
 +#define CHG_RPC_PROG		0x3000001a
 +
-+#define CHG_IS_CHARGING		2
-+#define CHG_IS_CHARGER_VALID	3
 +#define CHG_USB_CONNECTED	7
 +#define CHG_USB_DISCONNECTED	8
 +#define CHG_USB_I_AVAILABLE	9
@@ -130,9 +128,6 @@ index 000000000..2aeb4978b
 +#define CHG_TYPE_WALL		2
 +#define CHG_PC_MA		500
 +#define CHG_WALL_MA		1500
-+
-+#define CHG_POLL_MS		2000
-+#define CHG_SETTLE_MS		10000
 +
 +enum mot_chg_state {
 +	MOT_CHG_NONE,
@@ -145,27 +140,8 @@ index 000000000..2aeb4978b
 +	struct power_supply *psy;
 +	struct oncrpc_client *rpc;
 +	struct mutex lock;		/* rpc + state */
-+	struct delayed_work poll;
-+	struct delayed_work settle;
 +	enum mot_chg_state state;
-+	bool pc;			/* userspace: cable is a host PC */
-+	bool present;			/* modem says charger valid */
 +};
-+
-+static int mot_chg_query(struct mot_charger *ch, u32 proc, u32 *val)
-+{
-+	__be32 res[4] = { 0 };
-+	int ret;
-+
-+	if (IS_ERR_OR_NULL(ch->rpc))
-+		return -ENODEV;
-+
-+	ret = oncrpc_call(ch->rpc, proc, NULL, 0, res, sizeof(res), 5 * HZ);
-+	if (ret < 0)
-+		return ret;
-+	*val = be32_to_cpu(res[0]);
-+	return 0;
-+}
 +
 +static int mot_chg_connect(struct mot_charger *ch)
 +{
@@ -238,52 +214,6 @@ index 000000000..2aeb4978b
 +	return 0;
 +}
 +
-+static void mot_chg_poll(struct work_struct *work)
-+{
-+	struct mot_charger *ch =
-+		container_of(to_delayed_work(work), struct mot_charger, poll);
-+	enum mot_chg_state want;
-+	u32 valid = 0;
-+
-+	mutex_lock(&ch->lock);
-+	if (!mot_chg_connect(ch) && mot_chg_query(ch, CHG_IS_CHARGER_VALID,
-+						  &valid) == 0)
-+		ch->present = !!valid;
-+
-+	if (!ch->present) {
-+		mot_chg_apply(ch, MOT_CHG_NONE);
-+	} else if (ch->state == MOT_CHG_NONE) {
-+		/*
-+		 * New cable: start at USB current, which is safe even on a
-+		 * PC port, then let the settle work promote it to wall.
-+		 */
-+		mot_chg_apply(ch, MOT_CHG_USB);
-+		schedule_delayed_work(&ch->settle,
-+				      msecs_to_jiffies(CHG_SETTLE_MS));
-+	} else {
-+		want = ch->pc ? MOT_CHG_USB : MOT_CHG_WALL;
-+		if (ch->state != want)
-+			mot_chg_apply(ch, want);
-+	}
-+	mutex_unlock(&ch->lock);
-+
-+	schedule_delayed_work(&ch->poll, msecs_to_jiffies(CHG_POLL_MS));
-+}
-+
-+static void mot_chg_settle(struct work_struct *work)
-+{
-+	struct mot_charger *ch =
-+		container_of(to_delayed_work(work), struct mot_charger, settle);
-+	u32 valid = 0;
-+
-+	mutex_lock(&ch->lock);
-+	if (ch->present && mot_chg_query(ch, CHG_IS_CHARGER_VALID, &valid) == 0)
-+		ch->present = !!valid;
-+	if (ch->present && !ch->pc)
-+		mot_chg_apply(ch, MOT_CHG_WALL);
-+	mutex_unlock(&ch->lock);
-+}
-+
 +static int mot_chg_get_property(struct power_supply *psy,
 +				enum power_supply_property psp,
 +				union power_supply_propval *val)
@@ -320,36 +250,40 @@ index 000000000..2aeb4978b
 +	.get_property = mot_chg_get_property,
 +};
 +
-+static ssize_t pc_show(struct device *dev, struct device_attribute *attr,
-+		       char *buf)
++static ssize_t cable_show(struct device *dev, struct device_attribute *attr,
++			  char *buf)
 +{
 +	struct mot_charger *ch = dev_get_drvdata(dev);
 +
-+	return sysfs_emit(buf, "%d\n", ch->pc);
++	return sysfs_emit(buf, "%s\n", ch->state == MOT_CHG_WALL ? "wall" :
++			 ch->state == MOT_CHG_USB ? "usb" : "none");
 +}
 +
-+static ssize_t pc_store(struct device *dev, struct device_attribute *attr,
-+			const char *buf, size_t count)
++static ssize_t cable_store(struct device *dev, struct device_attribute *attr,
++			   const char *buf, size_t count)
 +{
 +	struct mot_charger *ch = dev_get_drvdata(dev);
-+	bool pc;
++	enum mot_chg_state state;
 +	int ret;
 +
-+	ret = kstrtobool(buf, &pc);
-+	if (ret)
-+		return ret;
++	if (sysfs_streq(buf, "usb"))
++		state = MOT_CHG_USB;
++	else if (sysfs_streq(buf, "wall"))
++		state = MOT_CHG_WALL;
++	else if (sysfs_streq(buf, "none"))
++		state = MOT_CHG_NONE;
++	else
++		return -EINVAL;
 +
 +	mutex_lock(&ch->lock);
-+	ch->pc = pc;
-+	if (ch->present && ch->state != MOT_CHG_NONE)
-+		mot_chg_apply(ch, pc ? MOT_CHG_USB : MOT_CHG_WALL);
++	ret = mot_chg_apply(ch, state);
 +	mutex_unlock(&ch->lock);
-+	return count;
++	return ret ? ret : count;
 +}
-+static DEVICE_ATTR_RW(pc);
++static DEVICE_ATTR_RW(cable);
 +
 +static struct attribute *mot_chg_attrs[] = {
-+	&dev_attr_pc.attr,
++	&dev_attr_cable.attr,
 +	NULL,
 +};
 +ATTRIBUTE_GROUPS(mot_chg);
@@ -365,9 +299,7 @@ index 000000000..2aeb4978b
 +	platform_set_drvdata(pdev, ch);
 +	ch->dev = &pdev->dev;
 +	mutex_init(&ch->lock);
-+	INIT_DELAYED_WORK(&ch->poll, mot_chg_poll);
-+	INIT_DELAYED_WORK(&ch->settle, mot_chg_settle);
-+	ch->pc = true;			/* safe default until init says otherwise */
++	ch->state = MOT_CHG_NONE;
 +
 +	cfg.drv_data = ch;
 +	cfg.fwnode = dev_fwnode(&pdev->dev);
@@ -376,7 +308,6 @@ index 000000000..2aeb4978b
 +		return dev_err_probe(&pdev->dev, PTR_ERR(ch->psy),
 +				     "cannot register charger supply\n");
 +
-+	schedule_delayed_work(&ch->poll, msecs_to_jiffies(5000));
 +	dev_info(ch->dev, "motus charger ready\n");
 +	return 0;
 +}
@@ -385,8 +316,6 @@ index 000000000..2aeb4978b
 +{
 +	struct mot_charger *ch = platform_get_drvdata(pdev);
 +
-+	cancel_delayed_work_sync(&ch->poll);
-+	cancel_delayed_work_sync(&ch->settle);
 +	mutex_lock(&ch->lock);
 +	if (ch->state != MOT_CHG_NONE)
 +		mot_chg_apply(ch, MOT_CHG_NONE);
