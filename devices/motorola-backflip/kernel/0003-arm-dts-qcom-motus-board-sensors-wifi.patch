@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..688cfa231
+index 000000000..ffbed53da
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,321 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -55,16 +55,26 @@ index 000000000..688cfa231
 +	};
 +
 +	/*
-+	 * WLAN power is two GPIOs, not a PMIC rail (msm_sdcc2_setup_power in
-+	 * the stock board file): REG_ON (35) enables the module's own
-+	 * regulator, then RST_N (89) leaves reset, 100 ms apart.  The host
-+	 * IRQ (gpio 19) is the SDIO card interrupt line.
++	 * WLAN power is two GPIOs, not a PMIC rail (msm_sdcc2_setup_power):
++	 * REG_ON (35) switches the module's own LDO - modeled as the
++	 * host's vmmc - and RST_N (89) leaves reset 100 ms later (the
++	 * mmc core's pre/post power-on order does exactly that).
++	 * The host IRQ (gpio 19) is the SDIO card interrupt line.
 +	 */
 +	wifi_pwrseq: wifi-pwrseq {
 +		compatible = "mmc-pwrseq-simple";
-+		enable-gpios = <&gpio 35 GPIO_ACTIVE_HIGH>;
 +		reset-gpios = <&gpio 89 GPIO_ACTIVE_LOW>;
 +		post-power-on-delay-ms = <150>;
++	};
++
++	reg_wlan: regulator-wlan {
++		compatible = "regulator-fixed";
++		regulator-name = "wlan-ldo";
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++		gpio = <&gpio 35 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <100000>;
 +	};
 +};
 +
@@ -112,6 +122,7 @@ index 000000000..688cfa231
 +
 +/* BCM4325 combo chip on SDCC2, handled by b43 (SDIO id 0x431c) */
 +&sdc2 {
++	vmmc-supply = <&reg_wlan>;
 +	non-removable;
 +	cap-sdio-irq;
 +	keep-power-in-suspend;
@@ -211,11 +222,12 @@ index 000000000..688cfa231
 +			       "0",  "0", "1";
 +	};
 +
-+	/* AK8973 compass, data-ready on gpio 58 */
++	/* AK8973 compass, data-ready on gpio 58, reset on gpio 57 */
 +	magnetometer@1c {
 +		compatible = "akm,ak8973";
 +		reg = <0x1c>;
 +		interrupts-extended = <&gpio 58 IRQ_TYPE_EDGE_FALLING>;
++		reset-gpios = <&gpio 57 GPIO_ACTIVE_LOW>;
 +	};
 +
 +	/*
