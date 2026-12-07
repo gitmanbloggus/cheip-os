@@ -150,11 +150,13 @@ importantly the modem does not notice a cable by itself: without the
 notifications it measured -191 mA while sitting on a PC USB port.
 
 `motorola,msm7x01-charger` exposes a `cable` attribute (usb/wall/none);
-init sets it every 5 s from real signals: `usb0` exists -> usb
-(500 mA), VBUS present but nothing enumerated (UDC `attached`/`powered`)
--> wall (1500 mA after two ticks so a PC is never asked for wall
-current while enumerating), otherwise none. The driver only talks to
-the modem when the state changes.
+init sets it every 5 s from the UDC state: `configured`/`addressed`/
+`default` (a host enumerated us) -> usb (500 mA); `powered`/`attached`
+(VBUS without enumeration) -> wall (1500 mA after two ticks so a PC is
+never asked for wall current while enumerating); otherwise none. The
+g_cdc `usb0` interface survives an unplug, so it is *not* a usable
+cable signal. The driver only talks to the modem when the state
+changes.
 
 Verified live: -198 mA -> **+293 mA**, `bq27505 status=Charging` on a
 PC port. The modem is not ready for a cable announcement immediately
