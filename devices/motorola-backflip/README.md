@@ -204,3 +204,14 @@ It is deliberately **not** auto-loaded by init (its probe can block
 before the USB gadget comes up); load `qcom-qdsp5` after boot when the
 camera/audio stack needs it.  The camera capture path is the DSP's
 VFETASK/QCAMTASK relay.
+
+
+### aDSP camera tasks (`0013`)
+
+The stock VFE7x driver is a relay to the aDSP. `msm_adsp_get("QCAMTASK")`
+failed with `-113` because the staging port requests the AMSS-specific
+RPC version hash `0x71d1094b` while the Backflip's AMSS advertises a
+different one. The fix is the same as the charger's: fall back to
+`ONCRPC_VERS_ANY` when the exact version is not advertised. With it both
+`QCAMTASK` and `VFETASK` register and open, so the DSP capture path is
+available.
