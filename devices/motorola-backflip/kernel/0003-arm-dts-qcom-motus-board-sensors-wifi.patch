@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..56673ebef
+index 000000000..9ff54f758
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,423 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -292,6 +292,21 @@ index 000000000..56673ebef
 +	};
 +
 +	/*
++	 * Micron MT9P012 5 MP Bayer camera (parallel into the MSM VFE).
++	 * Probe only for now: power, MCLK and model id.
++	 */
++	camera@36 {
++		compatible = "micron,mt9p012";
++		reg = <0x36>;
++		reset-gpios = <&gpio 99 GPIO_ACTIVE_HIGH>;
++		powerdown-gpios = <&gpio 98 GPIO_ACTIVE_HIGH>;
++		clocks = <&pcom_clk PCOM_VFE_CLK>;
++		clock-frequency = <24000000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&motus_cam_default>;
++	};
++
++	/*
 +	 * LM3535 backlight is now a driver (0006). Still to be written
 +	 * up as mainline drivers from the stock sources, listed with
 +	 * the constants they will need (all from board-mot.h /
@@ -330,6 +345,24 @@ index 000000000..56673ebef
 +			bias-disable;
 +			drive-strength = <8>;
 +			output-enable;
++		};
++	};
++
++	/* Camera: MCLK on gpio 15 (alt1), sensor PWDN/RST on 98/99 */
++	motus_cam_default: motus-cam-default-state {
++		mclk-pins {
++			pins = "gpio15";
++			function = "alt1";
++			drive-strength = <16>;
++			bias-pull-down;
++			output-enable;
++		};
++
++		ctrl-pins {
++			pins = "gpio98", "gpio99";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
 +		};
 +	};
 +

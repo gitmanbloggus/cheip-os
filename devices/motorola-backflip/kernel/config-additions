@@ -21,3 +21,6 @@ CONFIG_INPUT_SFH7743=m
 
 # charger (motus): PM7500 is modem-owned; tell it cable type and current (0011)
 CONFIG_CHARGER_MOT=m
+
+# camera (motus): MT9P012 probe; capture needs the VFE host (0012)
+CONFIG_MT9P012_PROBE=m

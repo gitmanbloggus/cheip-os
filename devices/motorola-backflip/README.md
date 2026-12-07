@@ -180,3 +180,16 @@ through the usage mask.
 
 Verified on hardware: torch steady at 50 %, burst visibly brighter and
 auto-clears to 0.
+
+
+### Camera sensor probe (`0012`)
+
+The Backflip's camera is a Micron MT9P012 5 MP Bayer sensor on the
+parallel interface into the MSM7x01 VFE (gpios 2-15, MCLK on gpio 15),
+i2c address `0x36`, PWDN gpio 98, RST gpio 99 and a dedicated gp1 2.8 V
+rail. `mt9p012` powers it up (vreg gp1 via proc_comm, PWDN 0->1, RST
+0->1, 24 MHz MCLK from PCOM_VFE_CLK), writes the image-part reset
+register and reads the model id. Verified on hardware: the sensor
+reports **0x2803** (MT9P012 rev 3; the vendor constant is 0x2800) and
+binds. Actual capture still needs the VFE7x host driver, which does not
+exist upstream and is the next piece.
