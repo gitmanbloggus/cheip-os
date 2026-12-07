@@ -215,3 +215,29 @@ different one. The fix is the same as the charger's: fall back to
 `ONCRPC_VERS_ANY` when the exact version is not advertised. With it both
 `QCAMTASK` and `VFETASK` register and open, so the DSP capture path is
 available.
+
+
+### Current state (2026-12-07)
+
+Working on hardware:
+display/fbcon (landscape), LM3535 backlight, ADP5588 keyboard + Alt
+layer, capacitive buttons (5 mA) and keyboard backlight, Key08 touch,
+SFH7743 proximity, LIS331DLH accel, AK8973 compass, bq27505 gauge,
+BCM4325 WiFi (with the cold-boot re-probe loop), modem-owned charging
+(PC 500 mA / wall 1500 mA), camera torch/burst, MT9P012 probe, and the
+aDSP (which registers and opens the camera `QCAMTASK`/`VFETASK` tasks).
+
+Remaining, in order:
+1. **Camera capture**: replay the captured VFE sequence through the
+   aDSP, expose a raw frame, then V4L2.  The stock Android trace and a
+   replayable header are in `camera/`, with the design in
+   `camera/README.md`.
+2. **Deep sleep**: low clock mode and GPU resting state.
+3. **Bluetooth**.
+4. **Sound**: new speaker routing (not the Dream's).
+GPU (Android adreno130 mesa driver) and the aDSP driver (shared with
+the Dream) are reusable.
+
+Known TODO: the 240 s wait before the first charger announcement is
+conservative; the modem needs a few minutes after boot before it
+accepts one.  Worth bisecting lower later.
