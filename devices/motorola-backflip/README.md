@@ -193,3 +193,14 @@ register and reads the model id. Verified on hardware: the sensor
 reports **0x2803** (MT9P012 rev 3; the vendor constant is 0x2800) and
 binds. Actual capture still needs the VFE7x host driver, which does not
 exist upstream and is the next piece.
+
+
+### aDSP (QDSP5) node
+
+The aDSP window (`0xac000000`, IRQ 23, VFE/VDC clocks) is now described
+for motus, matching the Dream.  The shared staging QDSP5 driver binds
+and reports `aDSP at 0xac000000-0xaccfffff, pmem_adsp 0x02800000+0x800000`.
+It is deliberately **not** auto-loaded by init (its probe can block
+before the USB gadget comes up); load `qcom-qdsp5` after boot when the
+camera/audio stack needs it.  The camera capture path is the DSP's
+VFETASK/QCAMTASK relay.

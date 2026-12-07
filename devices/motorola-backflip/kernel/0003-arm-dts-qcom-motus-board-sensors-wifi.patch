@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..9ff54f758
+index 000000000..4e4817ad0
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,423 @@
+@@ -0,0 +1,438 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -70,6 +70,21 @@ index 000000000..9ff54f758
 +	 * OSRAM SFH7743 proximity sensor: power enable on gpio 16, latched
 +	 * presence output on gpio 29 (high = something close).  Not on i2c.
 +	 */
++	/*
++	 * The aDSP (QDSP5) and the SMI pool the stock kernels shared with
++	 * it.  Same block as the Dream; the camera VFE task and audio run
++	 * on it.
++	 */
++	adsp@ac000000 {
++		compatible = "qcom,msm7201a-qdsp5";
++		reg = <0xac000000 0xd00000>,
++		      <0x02800000 0x800000>;
++		reg-names = "adsp", "pmem";
++		interrupts = <23 IRQ_TYPE_EDGE_RISING>;	/* ADSP_A9_A11 */
++		clocks = <&pcom_clk PCOM_VFE_CLK>, <&pcom_clk PCOM_VDC_CLK>;
++		clock-names = "vfe_clk", "vdc_clk";
++	};
++
 +	/*
 +	 * The PM7500 charger is modem-owned; this glue exposes the
 +	 * "charger" supply that the HTC battery RPC driver switches and
