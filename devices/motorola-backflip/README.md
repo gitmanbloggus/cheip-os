@@ -165,3 +165,18 @@ same connect at ~230 s works. Init therefore waits 240 s after boot
 before the first announcement, and the driver re-asserts the state
 every 30 s so a slightly-early connect is retried once the modem's
 battery state machine is up.
+
+
+### Camera flash / torch (`0007`)
+
+The flash LED is on the PM7500: a fine-grained LCD current source for
+torch (proc 16, type 0, 0-15 = 0-150 mA) and a coarse flash source
+(proc 17, 40 mA steps up to 350 mA), both on the shared 5.0 V boost
+rail. Burst mode also asserts the strobe line on gpio 76 and is capped
+at 500 ms (the stock driver's safety limit). The same driver now
+exports `flashlight` (torch, steady) and `flash` (500 ms burst) LED
+classes next to the keyboard/button backlights, sharing the boost rail
+through the usage mask.
+
+Verified on hardware: torch steady at 50 %, burst visibly brighter and
+auto-clears to 0.

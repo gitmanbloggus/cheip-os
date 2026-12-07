@@ -1,9 +1,9 @@
 diff --git a/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
 new file mode 100644
-index 000000000..f2c1f4b01
+index 000000000..56673ebef
 --- /dev/null
 +++ b/arch/arm/boot/dts/qcom/qcom-msm7201a-motorola-motus.dts
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,390 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Motorola Backflip (MB300, "motus")
@@ -63,6 +63,8 @@ index 000000000..f2c1f4b01
 +	 */
 +	keyboard-backlight {
 +		compatible = "motorola,pm7500-keyboard-backlight";
++		/* camera flash burst trigger (FLSH_DRV_N via MPP22) */
++		strobe-gpios = <&gpio 76 GPIO_ACTIVE_HIGH>;
 +	};
 +	/*
 +	 * OSRAM SFH7743 proximity sensor: power enable on gpio 16, latched
